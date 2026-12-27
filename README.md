@@ -43,7 +43,7 @@ billed Search/Fetch, OCR, and speech charges are not tracked or included in this
 The plugin manager forwards to `pnpm`, so install that first if it is missing:
 
 ```sh
-bun add -g pnpm        # or: corepack enable pnpm / npm i -g pnpm
+corepack enable pnpm   # or: npm install --global pnpm
 dsh plugin --profile web add dsh-simple-usage-info
 ```
 
@@ -75,7 +75,7 @@ path, never both, or the plugin loads twice.
 
 ```sh
 cd "$DSH_HOME/profiles/web"
-bun add dsh-simple-usage-info     # or: npm install dsh-simple-usage-info
+npm install dsh-simple-usage-info
 ```
 
 …or link a local checkout:
@@ -154,7 +154,7 @@ window.
 curl -s -H 'Host: 127.0.0.1:3080' http://127.0.0.1:3080/usage/balance
 
 # the plugin really composes into a profile (throwaway home, your profile untouched):
-bun run verify:compose
+pnpm run verify:compose
 ```
 
 `pricing.holidayData` in the response tells you where the holidays came from — `remote` (fetched),
@@ -163,10 +163,10 @@ bun run verify:compose
 ## Development
 
 ```sh
-bun install
-bun run preflight          # host, pricing, holidays, client — 200+ assertions, no network
-bun run preflight:live     # real balance + holiday fetch; prints the masked key only
-bun run preview:panel      # prints the popover markup and stylesheet, no browser needed
+pnpm install
+pnpm run preflight          # host, pricing, holidays, client — 200+ assertions, no network
+pnpm run preflight:live     # real balance + holiday fetch; prints the masked key only
+pnpm run preview:panel      # prints the popover markup and stylesheet, no browser needed
 ```
 
 There is no build step: `lib/index.js` is plain ESM, and `lib/client.js` is hand-authored in the web
