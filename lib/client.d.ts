@@ -62,7 +62,7 @@ export interface PanelModel {
   readonly footer: string
 }
 
-/** Token usage from the `tokenUsage` session projection (flat object). */
+/** Cumulative token totals from the `tokenUsage` session projection (flat object). */
 export interface TokenUsageProjection {
   readonly uncachedInputTokens: number
   readonly outputTokens: number
@@ -104,8 +104,8 @@ export declare function summarize(state: { status: string; payload?: unknown }):
 export declare function priceBadge(pricing?: { window?: string } | null): unknown
 /** The popover's contents, as data. */
 export declare function panelModel(payload: unknown, pricing: unknown, now: number, tokenUsage?: TokenUsageProjection | undefined, model?: string | undefined): PanelModel
-/** Estimate cost from token usage at the current billing window. */
-export declare function estimateCost(usage: TokenUsageProjection | undefined, isPeak: boolean, model?: string | undefined): EstimatedCost | null
+/** Estimate how token usage would cost at the supplied billing window and model rates. */
+export declare function estimateCost(usage: TokenUsageProjection | undefined, isPeak: boolean, model?: string | undefined, offPeakDiscountPercent?: number | undefined): EstimatedCost | null
 /** Resolve the rates table for a model key and billing window, falling back to the default. */
 export declare function getModelRates(model?: string | undefined, isPeak?: boolean): CurrencyRates
 /** Format a dollar amount. */

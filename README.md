@@ -4,7 +4,7 @@
 [![license](https://img.shields.io/npm/l/dsh-simple-usage-info.svg)](LICENSE)
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that puts your
-**DeepSeek API balance**, the **current billing window**, and the **session estimated cost** in the
+**DeepSeek API balance**, the **current billing window**, and a **current-rate usage estimate** in the
 composer dock — the ambient row directly below the message input, after the context meter.
 
 ![](https://raw.githubusercontent.com/MarJose123/dsh-simple-usage-info/e880524e26497664d103f39a2543e0a02c4c51ab/showcase/img.png)
@@ -21,11 +21,14 @@ holidays. The holiday list is fetched from
 [NateScarlet/holiday-cn](https://github.com/NateScarlet/holiday-cn), which scrapes the State Council
 announcements daily, so it keeps itself current.
 
-The **Estimated cost** section shows the running session cost in both USD and CNY, calculated from
-the token usage (cached input, uncached input, and output) using the published peak and off-peak
-rates of the model selected for the session. Supported models are `deepseek-flash`
-(DeepSeek-V41-Flash) and `deepseek-v4-pro` (DeepSeek-V4-Pro-0813). The section appears only when
-the session has non-zero token usage.
+The **Current-rate estimate** section shows what the session's accumulated token usage (cached input,
+uncached input, and output) would cost in USD and CNY at the current billing-window rates for the
+latest-used model (or pending selection when no model has been used yet). Its **Rates** row shows
+the exact basis. This is not historical spend: the projection exposes cumulative token totals, not
+per-request history, so the estimate can change when the billing window or model changes. Supported
+models are `deepseek-flash` (DeepSeek-V4.1-Flash-1214) and `deepseek-v4-pro`
+(DeepSeek-V4-Pro-0813). The section appears only when the session has non-zero token usage. Separately
+billed Search/Fetch, OCR, and speech charges are not tracked or included in this estimate.
 
 ## Requirements
 
@@ -126,7 +129,7 @@ Set these under the `usage-info` row, in the profile's `cordis.patch.yml`:
 | `holidays` | `[]` | extra `YYYY-MM-DD` dates, added on top of the fetched list |
 | `makeupWorkdaysArePeak` | `false` | treat 调休 makeup workdays as peak days |
 | `makeupWorkdays` | `[]` | extra `YYYY-MM-DD` makeup workdays |
-| `offPeakDiscountPercent` | `50` | reported as `pricing.discountPercent` |
+| `offPeakDiscountPercent` | `50` | off-peak token estimate discount; also reported as `pricing.discountPercent` |
 
 For example:
 

@@ -225,13 +225,14 @@ check('a pricing block without a window means no pill', exports_.priceBadge({}) 
 const model = exports_.panelModel(balancePayload, offPeak, anchor, undefined)
 check('the popover headline is the funded balance', model.headline === '¥25.38', model.headline)
 check('the popover opens with the billing group', model.groups[0]?.title === 'Billing window', JSON.stringify(model.groups.map((group) => group.title)))
+const currencyGroups = model.groups.filter((group) => group.title === 'CNY' || group.title === 'USD')
 check(
   'the popover groups one section per currency',
-  model.groups[1]?.title === 'CNY' && model.groups[2]?.title === 'USD',
+  currencyGroups.length === 2 && currencyGroups[0]?.title === 'CNY' && currencyGroups[1]?.title === 'USD',
   JSON.stringify(model.groups.map((group) => group.title))
 )
 // The API lists the zero USD wallet first; the funded one must lead instead.
-check('the funded wallet leads the panel', model.groups[1]?.title === 'CNY', JSON.stringify(model.groups.map((group) => group.title)))
+check('the funded wallet leads the panel', currencyGroups[0]?.title === 'CNY', JSON.stringify(model.groups.map((group) => group.title)))
 check('the popover reports no error when the read succeeded', model.error === undefined)
 
 const billingRows = Object.fromEntries(model.groups[0].rows.map((row) => [row.label, row.value]))
@@ -245,13 +246,13 @@ check(
 )
 check('billing row counts down to the switch', /^peak in /.test(String(billingRows['Next switch'])), JSON.stringify(billingRows))
 
-const cnyRows = Object.fromEntries(model.groups[1].rows.map((row) => [row.label, row.value]))
+const cnyRows = Object.fromEntries(currencyGroups[0].rows.map((row) => [row.label, row.value]))
 check(
   'wallet rows carry total, granted, and topped-up',
   cnyRows.Total === '¥25.38' && cnyRows.Granted === '¥1.00' && cnyRows['Topped up'] === '¥24.38',
   JSON.stringify(cnyRows)
 )
-const usdRows = Object.fromEntries(model.groups[2].rows.map((row) => [row.label, row.value]))
+const usdRows = Object.fromEntries(currencyGroups[1].rows.map((row) => [row.label, row.value]))
 check(
   'the zero wallet reports total, granted, and topped-up',
   usdRows.Total === '$0.00' && usdRows.Granted === '$0.00' && usdRows['Topped up'] === '$0.00',
@@ -271,7 +272,7 @@ const failed = exports_.panelModel(
 )
 check('a failed read keeps the billing group', failed.groups[0]?.title === 'Billing window')
 check('a failed read surfaces the error', failed.error === 'no key', String(failed.error))
-check('a failed read has no wallet groups', failed.groups.length === 1, String(failed.groups.length))
+check('a failed read has no wallet groups', !failed.groups.some((group) => group.title === 'CNY' || group.title === 'USD'), JSON.stringify(failed.groups.map((group) => group.title)))
 check('a failed read still shows a headline placeholder', failed.headline === '—', failed.headline)
 
 const uncovered = exports_.panelModel(balancePayload, { ...offPeak, holidayCovered: false, holidayYear: 2027 }, anchor, undefined)
@@ -295,6 +296,8 @@ const peakCost = exports_.estimateCost(sampleUsage, true)
 check('peak cost returns both currencies', peakCost !== null && typeof peakCost.usd === 'number' && typeof peakCost.cny === 'number')
 // Peak Flash: 20000*0.006 + 10000*0.30 + 5000*1.20 = 120 + 3000 + 6000 = 9120 / 1M = $0.00912
 check('peak Flash USD cost is correct', Math.abs(peakCost.usd - 0.00912) < 0.00001, String(peakCost.usd))
+const peakCostWithDiscount = exports_.estimateCost(sampleUsage, true, undefined, 25)
+check('off-peak discount does not change peak cost', peakCostWithDiscount.usd === peakCost.usd && peakCostWithDiscount.cny === peakCost.cny)
 // Peak Flash CNY: 20000*0.04 + 10000*2 + 5000*8 = 800 + 20000 + 40000 = 60800 / 1M = ¥0.0608
 check('peak Flash CNY cost is correct', Math.abs(peakCost.cny - 0.0608) < 0.00001, String(peakCost.cny))
 
@@ -350,20 +353,33 @@ check('formatUsd shows small amounts', exports_.formatUsd(0.012) === '$0.012', e
 check('formatCny shows yen', exports_.formatCny(2.50) === '¥2.50', exports_.formatCny(2.50))
 check('formatCny shows small amounts', exports_.formatCny(0.08) === '¥0.08', exports_.formatCny(0.08))
 
-/** Panel model with token usage shows estimated cost group */
+/** Panel model labels the session total as a current-rate estimate */
 const modelWithCost = exports_.panelModel(balancePayload, offPeak, anchor, sampleUsage)
-const costGroup = modelWithCost.groups.find((group) => group.title === 'Estimated cost')
-check('panel with usage shows estimated cost group', costGroup !== undefined)
-check('cost group has USD row', costGroup?.rows?.find((row) => row.label === 'USD') !== undefined)
-check('cost group has CNY row', costGroup?.rows?.find((row) => row.label === 'CNY') !== undefined)
+const costGroup = modelWithCost.groups.find((group) => group.title === 'Current-rate estimate')
+check('panel with usage shows current-rate estimate group', costGroup !== undefined)
+check('current-rate estimate shows its billing window and model basis', costGroup?.rows?.find((row) => row.label === 'Rates')?.value === 'Off-peak · deepseek-flash', JSON.stringify(costGroup?.rows))
+check('panel estimate uses token totals for USD cost', costGroup?.rows?.find((row) => row.label === 'USD')?.value === '$0.0046', JSON.stringify(costGroup?.rows))
+check('panel estimate uses token totals for CNY cost', costGroup?.rows?.find((row) => row.label === 'CNY')?.value === '¥0.0304', JSON.stringify(costGroup?.rows))
+const customDiscountModel = exports_.panelModel(balancePayload, { ...offPeak, discountPercent: 25 }, anchor, sampleUsage)
+const customDiscountCost = customDiscountModel.groups.find((group) => group.title === 'Current-rate estimate')
+check('custom off-peak discount changes the USD estimate', customDiscountCost?.rows?.find((row) => row.label === 'USD')?.value === '$0.0068', JSON.stringify(customDiscountCost?.rows))
+check('custom off-peak discount changes the CNY estimate', customDiscountCost?.rows?.find((row) => row.label === 'CNY')?.value === '¥0.0456', JSON.stringify(customDiscountCost?.rows))
+check('custom off-peak discount is shown in its rate basis', customDiscountCost?.rows?.find((row) => row.label === 'Rates')?.value === 'Off-peak · deepseek-flash (25% discount)', JSON.stringify(customDiscountCost?.rows))
+const otherApiCharges = modelWithCost.groups.find((group) => group.title === 'Other API charges')
+check('panel explicitly marks Search/Fetch, OCR, and speech charges as untracked', otherApiCharges?.rows?.[0]?.label === 'Search/Fetch, OCR, speech' && otherApiCharges?.rows?.[0]?.value === 'Not tracked', JSON.stringify(otherApiCharges))
+const noWindowModel = exports_.panelModel(balancePayload, undefined, anchor, sampleUsage)
+check('current-rate estimate is hidden without a billing window', !noWindowModel.groups.some((group) => group.title === 'Current-rate estimate'))
+check('other API charge disclosure remains visible without a billing window', noWindowModel.groups.some((group) => group.title === 'Other API charges'))
 
 /** Panel model uses the model parameter to select pricing rates */
 const panelFlash = exports_.panelModel(balancePayload, { window: 'peak' }, anchor, sampleUsage, 'deepseek-flash')
 const panelV4Pro = exports_.panelModel(balancePayload, { window: 'peak' }, anchor, sampleUsage, 'deepseek-v4-pro')
-const flashCostGroup = panelFlash.groups.find((group) => group.title === 'Estimated cost')
-const v4ProCostGroup = panelV4Pro.groups.find((group) => group.title === 'Estimated cost')
+const flashCostGroup = panelFlash.groups.find((group) => group.title === 'Current-rate estimate')
+const v4ProCostGroup = panelV4Pro.groups.find((group) => group.title === 'Current-rate estimate')
 check('panel model parameter selects Flash rates', flashCostGroup?.rows?.find((row) => row.label === 'USD')?.value === '$0.0091', flashCostGroup?.rows?.find((row) => row.label === 'USD')?.value)
 check('panel model parameter selects V4-Pro rates', v4ProCostGroup?.rows?.find((row) => row.label === 'USD')?.value === '$0.0339', v4ProCostGroup?.rows?.find((row) => row.label === 'USD')?.value)
+check('Flash estimate names peak Flash rate basis', flashCostGroup?.rows?.find((row) => row.label === 'Rates')?.value === 'Peak · deepseek-flash')
+check('V4-Pro estimate names peak V4-Pro rate basis', v4ProCostGroup?.rows?.find((row) => row.label === 'Rates')?.value === 'Peak · deepseek-v4-pro')
 const flashUsdValue = flashCostGroup?.rows?.find((row) => row.label === 'USD')?.value?.replace('$', '') ?? '0'
 const v4ProUsdValue = v4ProCostGroup?.rows?.find((row) => row.label === 'USD')?.value?.replace('$', '') ?? '0'
 check('V4-Pro cost is higher than Flash cost', parseFloat(v4ProUsdValue) > parseFloat(flashUsdValue))
@@ -387,6 +403,8 @@ check('the peak pill is orange', /\.dsu-pill-peak\{color:var\(--dsw-alias-state-
 
 const panelHtml = renderToStaticMarkup(exports_.panelElement(model, { left: 10, top: 20 }, { current: null }, () => {}))
 check('the panel wears its class', panelHtml.includes('class="dsu-panel"'), panelHtml.slice(0, 160))
+const costPanelHtml = renderToStaticMarkup(exports_.panelElement(modelWithCost, { left: 10, top: 20 }, { current: null }, () => {}))
+check('the panel renders the untracked other API charges disclosure', costPanelHtml.includes('Other API charges') && costPanelHtml.includes('Search/Fetch, OCR, speech') && costPanelHtml.includes('Not tracked'))
 check('the anchor coordinates reach the inline style', panelHtml.includes('left:10px') && panelHtml.includes('top:20px'), panelHtml.slice(0, 200))
 // The inline style carries coordinates only; anything else would be dropped on
 // the next measurement, which is the bug this test exists for.
